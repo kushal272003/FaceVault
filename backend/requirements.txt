@@ -1,0 +1,33 @@
+# ============================================
+# FaceVaultAI Backend Dependencies
+# ============================================
+
+# --- Web Framework ---
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+
+# --- File Upload & Form Handling ---
+python-multipart==0.0.20
+
+# --- Image Processing ---
+opencv-python==4.10.0.84
+Pillow==11.1.0
+
+# --- Face Recognition (dlib-based) ---
+face-recognition==1.3.0
+face-recognition-models==0.3.0
+
+# --- Numerical Computation ---
+numpy==1.26.4
+
+# --- Environment Variable Management ---
+python-dotenv==1.0.1
+
+# --- Async Support ---
+aiofiles==24.1.0
+
+# --- Unique ID Generation ---
+uuid7==0.1.0
+
+# --- CORS (Cross-Origin Resource Sharing) ---
+# (Built into FastAPI, no extra package needed)
