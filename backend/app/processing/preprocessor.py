@@ -182,8 +182,8 @@ def fix_orientation(file_path: str | Path, image: np.ndarray) -> np.ndarray:
 
 def resize_image(
     image: np.ndarray,
-    max_width: int = None,
-    max_height: int = None
+    max_width: int = 800,
+    max_height: int = 800
 ) -> np.ndarray:
     """
     Resizes an image to fit within maximum dimensions while maintaining

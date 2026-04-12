@@ -48,98 +48,18 @@ def detect_faces(
     rgb_image: np.ndarray,
     model: str = None
 ) -> list[tuple[int, int, int, int]]:
-    """
-    Detects all face locations in an RGB image.
-
-    This is the primary function of this module. It wraps the
-    face_recognition library's detection with additional validation
-    and error handling.
-
-    How face_recognition.face_locations() works internally:
-    1. If model="hog":
-       - Converts image to grayscale
-       - Computes HOG features across the image
-       - Slides a detection window at multiple scales
-       - Uses a pre-trained SVM classifier to score each window
-       - Applies Non-Maximum Suppression to remove duplicate detections
-       - Returns bounding boxes for windows with high scores
-
-    2. If model="cnn":
-       - Feeds the RGB image into a CNN (MMOD detector from dlib)
-       - The network outputs detection confidence for each region
-       - Applies NMS to remove overlapping detections
-       - Returns bounding boxes with confidence > threshold
-
-    Non-Maximum Suppression (NMS):
-    When the detector slides across the image, it may detect the same
-    face multiple times at slightly different positions. NMS keeps only
-    the detection with the highest confidence and removes overlapping ones.
-
-    Args:
-        rgb_image: Preprocessed image as NumPy array in RGB color space.
-                   MUST be RGB (not BGR). Our preprocessor handles this.
-        model: Detection model to use — "hog" or "cnn".
-               If None, uses the value from config.
-
-    Returns:
-        List of face locations as (top, right, bottom, left) tuples.
-        Empty list if no faces found.
-
-    Example:
-        >>> locations = detect_faces(rgb_image)
-        >>> print(locations)
-        [(120, 380, 320, 200), (100, 650, 290, 480)]
-        # Two faces found at those pixel coordinates
-    """
-
-    # Use config default if model not specified
+    
     if model is None:
         model = settings.FACE_DETECTION_MODEL
 
-    # Validate model parameter
-    # This prevents typos like "HOG" or "Hog" from causing silent failures
-    model = model.lower()
-    if model not in ("hog", "cnn"):
-        raise ValueError(
-            f"Detection model must be 'hog' or 'cnn', got: '{model}'"
-        )
-
-    # Validate input image
-    # face_recognition expects a 3D NumPy array (height, width, 3)
-    if rgb_image is None:
-        raise ValueError("Input image is None")
-
-    if not isinstance(rgb_image, np.ndarray):
-        raise TypeError(
-            f"Expected NumPy array, got: {type(rgb_image).__name__}"
-        )
-
-    if len(rgb_image.shape) != 3 or rgb_image.shape[2] != 3:
-        raise ValueError(
-            f"Expected 3-channel RGB image, got shape: {rgb_image.shape}"
-        )
-
-    # Perform face detection
-    # face_recognition.face_locations() returns a list of tuples
-    # Each tuple: (top, right, bottom, left) in pixel coordinates
-    #
-    # number_of_times_to_upsample:
-    #   Controls how many times the image is upscaled before detection.
-    #   Higher = finds smaller faces but takes longer.
-    #   1 = default, good for faces that are a reasonable size
-    #   2 = finds faces as small as ~40px wide (slower)
-    #   0 = only finds large faces (fastest)
-    #
-    #   Since we already resized to max 1920x1080, faces should be
-    #   large enough with upsample=1.
+    # OPTIMIZATION: Use 0 upsampling for speed
+    # This detects faces faster but might miss tiny faces
     face_locations = face_recognition.face_locations(
         rgb_image,
-        number_of_times_to_upsample=1,
+        number_of_times_to_upsample=0,
         model=model
     )
 
-    # Validate detected faces — remove faces that are too small
-    # to produce reliable encodings
     validated_locations = validate_face_locations(
         face_locations,
         image_shape=rgb_image.shape

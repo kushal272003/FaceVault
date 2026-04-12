@@ -1,391 +1,218 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { CameraCaptureProps } from '../types';
-import { captureFace } from '../services/api';
+import { useState, useRef, useEffect, useCallback } from 'react'
+import { CameraCaptureProps } from '../types'
+import { captureFace } from '../services/api'
 
-function CameraCapture({ onCapture, isLoading = false, disabled = false }: CameraCaptureProps) {
+function CameraCapture({ onCapture }: CameraCaptureProps) {
 
-    const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
-    const [capturedImage, setCapturedImage] = useState<string | null>(null);
-    const [isProcessing, setIsProcessing] = useState<boolean>(false);
-    const [error, setError] = useState<string | null>(null);
-    const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [mode, setMode] = useState<'camera' | 'upload'>('camera')
+  const [isCameraActive, setIsCameraActive] = useState(false)
+  const [capturedImage, setCapturedImage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [isProcessing, setIsProcessing] = useState(false)
 
-    const videoRef = useRef<HTMLVideoElement>(null);
-    const canvasRef = useRef<HTMLCanvasElement>(null);
-    const streamRef = useRef<MediaStream | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const streamRef = useRef<MediaStream | null>(null)
 
-    const startCamera = useCallback(async () => {
-        setError(null);
-        setStatusMessage(null);
-        setCapturedImage(null);
+  // ==========================
+  // CAMERA MODE
+  // ==========================
 
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                video: true,
-                audio: false,
-            });
+  const startCamera = async () => {
+    setError(null)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false,
+      })
 
-            streamRef.current = stream;
+      streamRef.current = stream
 
-            const video = videoRef.current;
-            if (!video) {
-                setError('Video element not ready. Please try again.');
-                return;
-            }
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream
+        await videoRef.current.play()
+      }
 
-            video.srcObject = stream;
-
-            await new Promise<void>((resolve) => {
-                video.onloadedmetadata = () => {
-                    resolve();
-                };
-                setTimeout(() => resolve(), 5000);
-            });
-
-            await video.play();
-
-            setIsCameraActive(true);
-            setStatusMessage('Camera is ready. Position your face and click Capture.');
-
-        } catch (err) {
-            const errorMessage = getCameraErrorMessage(err);
-            setError(errorMessage);
-            setIsCameraActive(false);
-
-            if (streamRef.current) {
-                streamRef.current.getTracks().forEach(t => t.stop());
-                streamRef.current = null;
-            }
-        }
-    }, []);
-
-    const stopCamera = useCallback(() => {
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach((track) => {
-                track.stop();
-            });
-            streamRef.current = null;
-        }
-
-        if (videoRef.current) {
-            videoRef.current.srcObject = null;
-        }
-
-        setIsCameraActive(false);
-    }, []);
-
-    const captureFrame = useCallback(async () => {
-        if (!videoRef.current || !canvasRef.current) {
-            setError('Camera not ready. Please try again.');
-            return;
-        }
-
-        const video = videoRef.current;
-        const canvas = canvasRef.current;
-
-        if (video.videoWidth === 0 || video.videoHeight === 0) {
-            setError('Camera not ready yet. Please wait a moment and try again.');
-            return;
-        }
-
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-
-        const context = canvas.getContext('2d');
-        if (!context) {
-            setError('Cannot create canvas context.');
-            return;
-        }
-
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-        setCapturedImage(dataUrl);
-
-        stopCamera();
-
-        canvas.toBlob(
-            async (blob) => {
-                if (!blob) {
-                    setError('Failed to capture image. Please try again.');
-                    return;
-                }
-                await sendToBackend(blob);
-            },
-            'image/jpeg',
-            0.9
-        );
-    }, [stopCamera]);
-
-    const sendToBackend = async (blob: Blob) => {
-        setIsProcessing(true);
-        setError(null);
-        setStatusMessage('Processing face...');
-
-        try {
-            const result = await captureFace(blob, 'webcam_capture.jpg');
-
-            if (result.success) {
-                setStatusMessage(
-                    `✅ Face captured successfully! ` +
-                    `Detected ${result.face_count} face(s).`
-                );
-                onCapture(result.encoding_id);
-            } else {
-                setError(result.message);
-                setCapturedImage(null);
-            }
-        } catch (err) {
-            const message = err instanceof Error
-                ? err.message
-                : 'Failed to process face. Please try again.';
-            setError(message);
-            setCapturedImage(null);
-        } finally {
-            setIsProcessing(false);
-        }
-    };
-
-    const retake = useCallback(() => {
-        setCapturedImage(null);
-        setError(null);
-        setStatusMessage(null);
-        startCamera();
-    }, [startCamera]);
-
-    useEffect(() => {
-        return () => {
-            stopCamera();
-        };
-    }, [stopCamera]);
-
-    function getCameraErrorMessage(err: unknown): string {
-        if (err instanceof DOMException) {
-            switch (err.name) {
-                case 'NotAllowedError':
-                    return '📷 Camera permission denied. Please allow camera access and refresh.';
-                case 'NotFoundError':
-                    return '📷 No camera found. Please connect a webcam.';
-                case 'NotReadableError':
-                    return '📷 Camera is in use by another app. Close other apps and retry.';
-                default:
-                    return `📷 Camera error: ${err.message}`;
-            }
-        }
-        if (err instanceof Error) {
-            return `📷 Camera error: ${err.message}`;
-        }
-        return '📷 An unknown camera error occurred.';
+      setIsCameraActive(true)
+    } catch (err) {
+      setError('Camera access denied or not available.')
     }
+  }
 
-    const isButtonDisabled = disabled || isLoading || isProcessing;
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop())
+      streamRef.current = null
+    }
+    setIsCameraActive(false)
+  }
 
-    return (
-        <div style={{
-            maxWidth: '640px',
-            margin: '0 auto',
-            padding: '20px',
-            textAlign: 'center',
-        }}>
-            <h2 style={{ fontSize: '24px', marginBottom: '8px', color: '#1a1a2e' }}>
-                📸 Capture Your Face
-            </h2>
-            <p style={{ fontSize: '14px', color: '#666', marginBottom: '20px' }}>
-                Position your face clearly in the frame and click Capture
-            </p>
+  const captureFrame = async () => {
+    if (!videoRef.current || !canvasRef.current) return
 
-            {/* ─── Preview Area ─────────────────────────── */}
-            <div style={{
-                width: '100%',
-                maxWidth: '480px',
-                height: '360px',
-                backgroundColor: '#1a1a2e',
-                margin: '0 auto 20px',
-                borderRadius: '12px',
-                overflow: 'hidden',
-                border: '2px solid #333',
-                position: 'relative',
-            }}>
-                {/* Video is ALWAYS in DOM, hidden when not active */}
-                <video
-                    ref={videoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                        display: isCameraActive && !capturedImage ? 'block' : 'none',
-                    }}
-                />
+    const video = videoRef.current
+    const canvas = canvasRef.current
 
-                {/* Captured image preview */}
-                {capturedImage && (
-                    <img
-                        src={capturedImage}
-                        alt="Captured face"
-                        style={{
-                            width: '100%',
-                            height: '100%',
-                            objectFit: 'cover',
-                        }}
-                    />
-                )}
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
 
-                {/* Placeholder when camera is off */}
-                {!isCameraActive && !capturedImage && (
-                    <div style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        height: '100%',
-                        color: '#666',
-                    }}>
-                        <span style={{ fontSize: '48px', marginBottom: '10px' }}>📷</span>
-                        <p>Click "Start Camera" to begin</p>
-                    </div>
-                )}
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
 
-                {/* Hidden canvas for frame capture */}
-                <canvas ref={canvasRef} style={{ display: 'none' }} />
-            </div>
+    ctx.drawImage(video, 0, 0)
 
-            {/* ─── Status Messages ───────────────────────── */}
-            {error && (
-                <div style={{
-                    backgroundColor: '#fee2e2',
-                    color: '#dc2626',
-                    padding: '12px 16px',
-                    borderRadius: '8px',
-                    marginBottom: '16px',
-                    fontSize: '14px',
-                    textAlign: 'left',
-                    maxWidth: '480px',
-                    margin: '0 auto 16px',
-                }}>
-                    {error}
-                </div>
-            )}
+    canvas.toBlob(async blob => {
+      if (!blob) return
+      await sendToBackend(blob)
+    }, 'image/jpeg', 0.9)
 
-            {statusMessage && !error && (
-                <div style={{
-                    backgroundColor: '#dcfce7',
-                    color: '#16a34a',
-                    padding: '12px 16px',
-                    borderRadius: '8px',
-                    marginBottom: '16px',
-                    fontSize: '14px',
-                    textAlign: 'left',
-                    maxWidth: '480px',
-                    margin: '0 auto 16px',
-                }}>
-                    {statusMessage}
-                </div>
-            )}
+    stopCamera()
+  }
 
-            {/* ─── Action Buttons ────────────────────────── */}
-            <div style={{
-                display: 'flex',
-                gap: '12px',
-                justifyContent: 'center',
-                flexWrap: 'wrap',
-                marginTop: '10px',
-            }}>
-                {/* Start Camera Button */}
-                {!isCameraActive && !capturedImage && (
-                    <button
-                        onClick={startCamera}
-                        disabled={isButtonDisabled}
-                        style={{
-                            padding: '12px 24px',
-                            fontSize: '16px',
-                            fontWeight: 'bold',
-                            border: 'none',
-                            borderRadius: '8px',
-                            cursor: isButtonDisabled ? 'not-allowed' : 'pointer',
-                            backgroundColor: '#3b82f6',
-                            color: 'white',
-                            opacity: isButtonDisabled ? 0.5 : 1,
-                        }}
-                    >
-                        🎥 Start Camera
-                    </button>
-                )}
+  // ==========================
+  // UPLOAD MODE
+  // ==========================
 
-                {/* Capture + Stop Buttons */}
-                {isCameraActive && !capturedImage && (
-                    <>
-                        <button
-                            onClick={captureFrame}
-                            disabled={isButtonDisabled}
-                            style={{
-                                padding: '14px 32px',
-                                fontSize: '18px',
-                                fontWeight: 'bold',
-                                border: 'none',
-                                borderRadius: '8px',
-                                cursor: isButtonDisabled ? 'not-allowed' : 'pointer',
-                                backgroundColor: '#22c55e',
-                                color: 'white',
-                                opacity: isButtonDisabled ? 0.5 : 1,
-                            }}
-                        >
-                            📸 Capture Face
-                        </button>
+  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
 
-                        <button
-                            onClick={stopCamera}
-                            style={{
-                                padding: '12px 24px',
-                                fontSize: '16px',
-                                fontWeight: 'bold',
-                                border: 'none',
-                                borderRadius: '8px',
-                                cursor: 'pointer',
-                                backgroundColor: '#6b7280',
-                                color: 'white',
-                            }}
-                        >
-                            ⏹ Stop
-                        </button>
-                    </>
-                )}
+    const reader = new FileReader()
+    reader.onload = () => {
+      setCapturedImage(reader.result as string)
+    }
+    reader.readAsDataURL(file)
 
-                {/* Retake Button */}
-                {capturedImage && !isProcessing && (
-                    <button
-                        onClick={retake}
-                        style={{
-                            padding: '12px 24px',
-                            fontSize: '16px',
-                            fontWeight: 'bold',
-                            border: 'none',
-                            borderRadius: '8px',
-                            cursor: 'pointer',
-                            backgroundColor: '#6b7280',
-                            color: 'white',
-                        }}
-                    >
-                        🔄 Retake Photo
-                    </button>
-                )}
+    await sendToBackend(file)
+  }
 
-                {/* Processing indicator */}
-                {isProcessing && (
-                    <div style={{
-                        padding: '12px 24px',
-                        fontSize: '16px',
-                        color: '#3b82f6',
-                        fontWeight: 'bold',
-                    }}>
-                        ⏳ Processing face encoding...
-                    </div>
-                )}
-            </div>
+  // ==========================
+  // COMMON BACKEND CALL
+  // ==========================
+
+  const sendToBackend = async (blob: Blob) => {
+    setIsProcessing(true)
+    setError(null)
+
+    try {
+      const result = await captureFace(blob)
+
+      if (result.success) {
+        onCapture(result.encoding_id)
+      } else {
+        setError(result.message)
+      }
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
+  useEffect(() => {
+    return () => stopCamera()
+  }, [])
+
+  // ==========================
+  // UI
+  // ==========================
+
+  return (
+    <div className="text-center">
+
+      <h3 className="text-xl font-semibold mb-6">
+        Capture Your Face
+      </h3>
+
+      {/* Mode Selector */}
+      <div className="flex justify-center gap-4 mb-6">
+        <button
+          onClick={() => setMode('camera')}
+          className="px-6 py-2 rounded-lg border border-cyan-500/50 text-cyan-400 hover:bg-cyan-950 transition-all"
+        >
+          📷 Use Camera
+        </button>
+
+        <button
+          onClick={() => setMode('upload')}
+         className="px-6 py-2 rounded-lg border border-cyan-500/50 text-cyan-400 hover:bg-cyan-950 transition-all"
+        >
+          📁 Upload Image
+        </button>
+      </div>
+
+      {/* CAMERA VIEW */}
+      {mode === 'camera' && (
+        <>
+          <div className="w-96 h-72 mx-auto bg-black rounded-xl overflow-hidden mb-4">
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className={`w-full h-full object-cover ${
+                isCameraActive ? 'block' : 'hidden'
+              }`}
+            />
+          </div>
+
+          {!isCameraActive ? (
+            <button
+              onClick={startCamera}
+              className="px-6 py-2 rounded-lg border border-cyan-500/50 text-cyan-400 hover:bg-cyan-950 transition-all"
+            >
+              Start Camera
+            </button>
+          ) : (
+            <button
+              onClick={captureFrame}
+              className="px-6 py-2 rounded-lg border border-cyan-500/50 text-cyan-400 hover:bg-cyan-950 transition-all"
+            >
+              Capture Face
+            </button>
+          )}
+        </>
+      )}
+
+      {/* UPLOAD VIEW */}
+      {mode === 'upload' && (
+        <>
+          <input
+            type="file"
+            accept="image/*"
+            ref={fileInputRef}
+            onChange={handleFileSelect}
+            className="hidden"
+          />
+
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="px-6 py-2 rounded-lg border border-cyan-500/50 text-cyan-400 hover:bg-cyan-950 transition-all"
+          >
+            Choose Image
+          </button>
+        </>
+      )}
+
+      {/* ERROR */}
+      {error && (
+        <div className="text-red-400 mt-4">
+          {error}
         </div>
-    );
+      )}
+
+      {/* PROCESSING */}
+      {isProcessing && (
+        <div className="text-blue-400 mt-4">
+          Processing...
+        </div>
+      )}
+
+      <canvas ref={canvasRef} className="hidden" />
+
+    </div>
+  )
 }
 
-export default CameraCapture;
+export default CameraCapture

@@ -326,6 +326,8 @@ export interface ResultGalleryProps {
 
     /** Base URL for loading result images */
     baseUrl: string;
+
+    jobId: string;
 }
 
 /**

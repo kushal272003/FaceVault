@@ -23,6 +23,7 @@ URL prefix: /api/job (configured in main.py)
 
 from fastapi import APIRouter, HTTPException, status, Body
 from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse
 
 from app.models.schemas import JobStatusResponse, ErrorResponse
 from app.services.job_service import job_service
@@ -553,3 +554,34 @@ async def clear_all_jobs():
         "message": result["message"],
         "details": result
     }
+@router.get(
+    "/{job_id}/download",
+    summary="Download matched images as ZIP",
+    description="Returns a ZIP file containing all images that matched the reference face."
+)
+async def download_matches(job_id: str):
+    """
+    Generates and downloads a ZIP file of all matched images.
+    """
+    # Verify job exists and is complete
+    if not job_service.is_job_complete(job_id):
+         raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Job is not complete or does not exist."
+        )
+
+    # Create ZIP
+    zip_path = job_service.create_zip_of_matches(job_id)
+
+    if not zip_path:
+         raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No matches found to download."
+        )
+
+    # Return file
+    return FileResponse(
+        path=zip_path,
+        filename=f"FaceVault_Matches_{job_id[-8:]}.zip",
+        media_type="application/zip"
+    )

@@ -535,3 +535,11 @@ export function getResultImageUrl(relativePath: string): string {
 export function getApiBaseUrl(): string {
     return API_BASE_URL;
 }
+
+/**
+ * Downloads the ZIP file of matched images.
+ * This triggers a browser download directly.
+ */
+export function getDownloadUrl(jobId: string): string {
+    return `${API_BASE_URL}/api/job/${jobId}/download`;
+}

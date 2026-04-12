@@ -232,8 +232,8 @@ class Settings:
         )
 
         # --- Image Processing Settings ---
-        self.MAX_IMAGE_WIDTH: int = get_env_int("MAX_IMAGE_WIDTH", default=1920)
-        self.MAX_IMAGE_HEIGHT: int = get_env_int("MAX_IMAGE_HEIGHT", default=1080)
+        self.MAX_IMAGE_WIDTH: int = get_env_int("MAX_IMAGE_WIDTH", default=800)
+        self.MAX_IMAGE_HEIGHT: int = get_env_int("MAX_IMAGE_HEIGHT", default=800)
         self.JPEG_QUALITY: int = get_env_int("JPEG_QUALITY", default=85)
 
         # --- Upload Constraints ---
